@@ -243,7 +243,7 @@
       <Setter Property="SelectionUnit" Value="FullRow"/>
       <Setter Property="AutoGenerateColumns" Value="False"/>
       <Setter Property="AlternationCount" Value="2"/>
-      <Setter Property="RowHeight" Value="40"/>
+      <Setter Property="RowHeight" Value="48"/>
       <Setter Property="ColumnHeaderHeight" Value="42"/>
       <Setter Property="FontSize" Value="12"/>
       <Setter Property="RowHeaderWidth" Value="0"/>
@@ -277,6 +277,7 @@
         <Trigger Property="AlternationIndex" Value="1"><Setter Property="Background" Value="#162334"/></Trigger>
         <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#1B2D43"/></Trigger>
         <Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#21466D"/><Setter Property="Foreground" Value="#FFFFFF"/></Trigger>
+        <DataTrigger Binding="{Binding IsBlocked}" Value="True"><Setter Property="Foreground" Value="#718096"/><Setter Property="Opacity" Value="0.58"/></DataTrigger>
       </Style.Triggers>
     </Style>
     <Style TargetType="DataGridCell">
@@ -391,6 +392,7 @@
               <ColumnDefinition Width="0.85*"/>
               <ColumnDefinition Width="1.45*"/>
               <ColumnDefinition Width="1.15*"/>
+              <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <StackPanel Grid.Column="0" Margin="0,0,12,0">
               <TextBlock Text="РЕГИОН" Foreground="#8194AE" FontSize="10" FontWeight="Bold" Margin="1,0,0,7"/>
@@ -417,6 +419,9 @@
               <TextBlock Text="ГРУППА СЕРВЕРОВ" Foreground="#8194AE" FontSize="10" FontWeight="Bold" Margin="1,0,0,7"/>
               <ComboBox x:Name="PoolFilter" MinWidth="150" SelectionChanged="PoolFilter_SelectionChanged"/>
             </StackPanel>
+            <Button x:Name="BlocklistButton" Grid.Column="3" Content="Блокировки"
+                    Style="{StaticResource DangerButton}" VerticalAlignment="Bottom" Height="40"
+                    Padding="14,8" Margin="10,0,0,0" Click="BlocklistButton_Click"/>
           </Grid>
           <Grid Grid.Row="1" Margin="0,14,0,0">
             <Grid.ColumnDefinitions>
@@ -467,17 +472,33 @@
       <DataGrid x:Name="TunnelGrid" Grid.Row="3" Margin="0,0,0,12"
                 IsReadOnly="True" SelectionChanged="TunnelGrid_SelectionChanged">
         <DataGrid.Columns>
-          <DataGridTextColumn Header="ГРУППА" Binding="{Binding Pool}" Width="88"/>
-          <DataGridTextColumn Header="ТУННЕЛЬ" Binding="{Binding Name}" Width="1.05*"/>
-          <DataGridTextColumn Header="АДРЕС" Binding="{Binding Address}" Width="1.25*"/>
-          <DataGridTextColumn Header="КЛИЕНТ, МС" Binding="{Binding ClientText}" Width="92"/>
-          <DataGridTextColumn Header="BACKEND, МС" Binding="{Binding ServerText}" Width="100"/>
-          <DataGridTextColumn Header="ИТОГОВЫЙ ПИНГ" Binding="{Binding TotalPingText}" Width="118"/>
-          <DataGridTextColumn Header="МЕДИАНА" Binding="{Binding MedianText}" Width="83"/>
-          <DataGridTextColumn Header="P90" Binding="{Binding P90Text}" Width="70"/>
-          <DataGridTextColumn Header="ПОТЕРИ" Binding="{Binding LossText}" Width="73"/>
-          <DataGridTextColumn Header="ОЦЕНКА" Binding="{Binding ScoreText}" Width="78"/>
-          <DataGridTextColumn Header="ОТВЕТЫ" Binding="{Binding StateText}" Width="90"/>
+          <DataGridTemplateColumn Header="СЕРВЕР / УЗЕЛ" Width="1.65*">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <StackPanel VerticalAlignment="Center" Margin="1,0">
+                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12.5"
+                             Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=DataGridRow}}"/>
+                  <TextBlock Text="{Binding Address}" FontSize="10" Foreground="#8295AE" Margin="0,2,0,0"/>
+                </StackPanel>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTextColumn Header="ДО ТУННЕЛЯ" Binding="{Binding ClientText}" Width="0.75*"/>
+          <DataGridTextColumn Header="BACKEND" Binding="{Binding ServerText}" Width="0.75*"/>
+          <DataGridTemplateColumn Header="ИТОГОВЫЙ ПИНГ" Width="1.0*">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <Border Background="#18334A" CornerRadius="7" Padding="9,5" HorizontalAlignment="Left">
+                  <TextBlock Text="{Binding TotalPingText}" Foreground="#8FD4FF" FontWeight="Bold" FontSize="13"/>
+                </Border>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTextColumn Header="МЕДИАНА" Binding="{Binding MedianText}" Width="0.72*"/>
+          <DataGridTextColumn Header="P90" Binding="{Binding P90Text}" Width="0.58*"/>
+          <DataGridTextColumn Header="ПОТЕРИ" Binding="{Binding LossText}" Width="0.65*"/>
+          <DataGridTextColumn Header="ОЦЕНКА" Binding="{Binding ScoreText}" Width="0.68*"/>
+          <DataGridTextColumn Header="СОСТОЯНИЕ" Binding="{Binding StateText}" Width="1.0*"/>
         </DataGrid.Columns>
       </DataGrid>
 

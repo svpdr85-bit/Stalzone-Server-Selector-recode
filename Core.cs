@@ -57,6 +57,9 @@ public sealed class TunnelRow : INotifyPropertyChanged
     public bool LimitReached { get; set; }
     public ProbeMetrics? Metrics { get; private set; }
     bool _selected;
+    bool _isBlocked;
+
+    public bool IsBlocked { get => _isBlocked; set { if (_isBlocked == value) return; _isBlocked = value; OnChanged(); OnChanged(nameof(StateText)); } }
 
     public bool Selected
     {
@@ -72,7 +75,7 @@ public sealed class TunnelRow : INotifyPropertyChanged
     public string P90Text => Metrics is null ? "—" : $"{Metrics.P90:0.0}";
     public string LossText => Metrics is null ? "—" : $"{Metrics.LossRate * 100:0.#}%";
     public string ScoreText => Metrics is null || Metrics.Successes == 0 || !double.IsFinite(Metrics.Score) ? "—" : Metrics.Score.ToString("0.0");
-    public string StateText => Metrics is null ? "Не проверен" : Metrics.Successes == 0 ? "Нет ответа" :
+    public string StateText => IsBlocked ? "Заблокирован" : Metrics is null ? "Не проверен" : Metrics.Successes == 0 ? "Нет ответа" :
         LimitReached ? "Лимит узла" : $"{Metrics.Successes}/{Metrics.Samples} ответов";
 
     public void SetMetrics(ProbeMetrics metrics, bool limited)
@@ -299,6 +302,7 @@ public sealed class TunnelSearchSettings
 {
     [JsonPropertyName("mode")] public string Mode { get; set; } = "ping";
     [JsonPropertyName("excluded_pools")] public Dictionary<string, List<string>> ExcludedPools { get; set; } = new();
+    [JsonPropertyName("excluded_tunnels")] public Dictionary<string, List<string>> ExcludedTunnels { get; set; } = new();
 }
 
 public sealed class TunnelSettings
@@ -320,6 +324,7 @@ public static class TunnelSettingsStore
             settings.TunnelOverrides ??= new();
             settings.TunnelSearch ??= new();
             settings.TunnelSearch.ExcludedPools ??= new();
+            settings.TunnelSearch.ExcludedTunnels ??= new();
             if (string.IsNullOrWhiteSpace(settings.TunnelSearch.Mode)) settings.TunnelSearch.Mode = "ping";
             return settings;
         }

@@ -105,22 +105,30 @@ public partial class MainWindow : Window
             foreach (var pool in catalog.Pools)
             {
                 PoolFilter.Items.Add(new ComboBoxItem { Content = pool.Name, Tag = pool.Name });
-                if (_settings.TunnelSearch.ExcludedPools.TryGetValue(_region, out var excluded)
-                    && excluded.Contains(pool.Name, StringComparer.Ordinal)) continue;
                 foreach (var endpoint in pool.Tunnels)
                 {
-                    var row = new TunnelRow { Region = _region, Pool = pool.Name, Name = endpoint.Name, Address = endpoint.Address };
+                    var row = new TunnelRow { Region = _region, Pool = pool.Name, Name = endpoint.Name, Address = endpoint.Address, IsBlocked = IsBlocked(pool.Name, endpoint.Name, endpoint.Address) };
                     _rows.Add(row);
                     _samples[row] = new List<ProbeSample>();
                 }
             }
             PoolFilter.SelectedIndex = 0;
             System.Windows.Data.CollectionViewSource.GetDefaultView(_rows).Refresh();
-            var selected = _settings.TunnelOverrides.TryGetValue(_region, out var saved) ? saved.Address : null;
-            if (selected != null) TunnelGrid.SelectedItem = _rows.FirstOrDefault(x => x.Address == selected);
-            RegionInfo.Text = $"{_region.ToUpperInvariant()}: {_rows.Count} туннелей · режим {catalog.Mode}";
+            var selected = _settings.TunnelOverrides.TryGetValue(_region, out var saved) ? saved : null;
+            bool savedSelectionWasBlocked = selected != null && IsBlocked(selected.Pool, selected.Name, selected.Address);
+            if (savedSelectionWasBlocked)
+            {
+                _settings.TunnelOverrides.Remove(_region);
+                if (string.Equals(_settings.AutoRegion, _region, StringComparison.OrdinalIgnoreCase)) _settings.AutoRegion = "";
+                TunnelSettingsStore.Save(_settings);
+                _loadingUi = true; AutoCheck.IsChecked = false; _loadingUi = false;
+            }
+            else if (selected != null) TunnelGrid.SelectedItem = _rows.FirstOrDefault(x => x.Address == selected.Address);
+            RegionInfo.Text = $"{_region.ToUpperInvariant()}: {_rows.Count(x => !x.IsBlocked)} доступно · {_rows.Count(x => x.IsBlocked)} заблокировано · режим {catalog.Mode}";
             CatalogWeight.Text = $"Вес клиентского RTT: {catalog.ClientToTunnelRttWeight:0.###}";
-            StatusText.Text = _rows.Count == 0 ? "В этом регионе нет доступных туннелей." : "Каталог загружен. Запусти проверку туннелей.";
+            StatusText.Text = savedSelectionWasBlocked
+                ? "Сохранённый сервер заблокирован, прежний выбор сброшен. Выберите другой сервер."
+                : _rows.Count == 0 ? "В этом регионе нет доступных туннелей." : "Каталог загружен. Запусти проверку туннелей.";
             UpdateSelectionStatus();
         }
         catch (Exception ex)
@@ -131,7 +139,36 @@ public partial class MainWindow : Window
         finally { SetBusy(false); }
     }
 
+    bool IsBlocked(string pool, string name, string address) =>
+        (_settings.TunnelSearch.ExcludedPools.TryGetValue(_region, out var pools) && pools.Contains(pool, StringComparer.OrdinalIgnoreCase)) ||
+        (_settings.TunnelSearch.ExcludedTunnels.TryGetValue(_region, out var tunnels) && tunnels.Contains(TunnelBlockKey(pool, name, address), StringComparer.OrdinalIgnoreCase));
+
+    static string TunnelBlockKey(string pool, string name, string address) => $"{pool}|{name}|{address}";
+
     async void LoadButton_Click(object sender, RoutedEventArgs e) => await LoadRegionAsync();
+
+    void BlocklistButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_catalog == null) { StatusText.Text = "Сначала загрузите каталог серверов."; return; }
+        var dialog = new BlocklistWindow(_region, _catalog, _settings) { Owner = this };
+        if (dialog.ShowDialog() == true)
+        {
+            foreach (var row in _rows) row.IsBlocked = IsBlocked(row.Pool, row.Name, row.Address);
+            if (TunnelGrid.SelectedItem is TunnelRow selected && selected.IsBlocked) TunnelGrid.SelectedItem = null;
+            var saved = _settings.TunnelOverrides.TryGetValue(_region, out var choice) ? choice : null;
+            if (saved != null && IsBlocked(saved.Pool, saved.Name, saved.Address))
+            {
+                _settings.TunnelOverrides.Remove(_region);
+                if (string.Equals(_settings.AutoRegion, _region, StringComparison.OrdinalIgnoreCase)) _settings.AutoRegion = "";
+                TunnelSettingsStore.Save(_settings);
+                _loadingUi = true; AutoCheck.IsChecked = false; _loadingUi = false;
+                StatusText.Text = "Сохранённый сервер попал в блокировку. Выбор сброшен — выберите другой сервер.";
+            }
+            else StatusText.Text = "Список блокировок сохранён. Заблокированные серверы исключены из проверки и выбора.";
+            System.Windows.Data.CollectionViewSource.GetDefaultView(_rows).Refresh();
+            UpdateSelectionStatus();
+        }
+    }
 
     async void ProbeButton_Click(object sender, RoutedEventArgs e) => await ProbeAllAsync(false);
     async void UltimateButton_Click(object sender, RoutedEventArgs e)
@@ -162,8 +199,8 @@ public partial class MainWindow : Window
         _probeCts?.Cancel();
         _probeCts = new CancellationTokenSource();
         var ct = _probeCts.Token;
-        var rows = _rows.Where(IsPoolVisible).ToList();
-        if (rows.Count == 0) { SetBusy(false); StatusText.Text = "В выбранной группе нет серверов для проверки."; return; }
+        var rows = _rows.Where(IsPoolVisible).Where(x => !x.IsBlocked).ToList();
+        if (rows.Count == 0) { SetBusy(false); StatusText.Text = "В выбранной группе нет доступных для проверки серверов (возможно, все заблокированы)."; return; }
         foreach (var row in rows) _samples[row] = new List<ProbeSample>();
         int done = 0;
         int total = rows.Count;
@@ -257,7 +294,7 @@ public partial class MainWindow : Window
     }
 
     TunnelRow? FindBest() => _rows
-        .Where(x => IsPoolVisible(x) && x.Metrics is { Successes: >= TunnelProbe.MinimumReplies } && !x.LimitReached)
+        .Where(x => IsPoolVisible(x) && !x.IsBlocked && x.Metrics is { Successes: >= TunnelProbe.MinimumReplies } && !x.LimitReached)
         .OrderBy(x => x.Metrics!.Score)
         .FirstOrDefault();
 
@@ -286,7 +323,7 @@ public partial class MainWindow : Window
 
     void SaveButton_Click(object sender, RoutedEventArgs e)
     {
-        if (TunnelGrid.SelectedItem is not TunnelRow row)
+        if (TunnelGrid.SelectedItem is not TunnelRow row || row.IsBlocked)
         {
             StatusText.Text = "Сначала выбери туннель в таблице.";
             return;
@@ -296,6 +333,7 @@ public partial class MainWindow : Window
 
     void SaveSelection(TunnelRow row)
     {
+        if (row.IsBlocked) { StatusText.Text = "Нельзя сохранить заблокированный сервер."; return; }
         _settings.TunnelOverrides[_region] = new TunnelSelection
         {
             Region = _region, Pool = row.Pool, Name = row.Name, Address = row.Address
@@ -452,6 +490,7 @@ public partial class MainWindow : Window
         RegionBox.IsEnabled = !busy;
         ModeBox.IsEnabled = !busy;
         PoolFilter.IsEnabled = !busy;
+        BlocklistButton.IsEnabled = !busy;
         TunnelGrid.IsEnabled = !busy;
     }
 }
