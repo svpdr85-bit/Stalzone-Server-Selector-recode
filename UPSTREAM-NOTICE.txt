@@ -1,0 +1,7 @@
+The files cli.exe and service.exe are the unmodified Windows x64 helper executables supplied with the
+STALZONE Tunnel Switcher reference project. They provide the original IFEO installation/launch-helper
+behavior. Their upstream source snapshot is included as upstream-tunnel-switcher-source.zip.
+See LICENSE for the upstream MIT license notice.
+
+The WPF user interface and C# tunnel catalogue/probing/selection layer in this project are rewritten
+to use the same settings format and launch-override contract.
